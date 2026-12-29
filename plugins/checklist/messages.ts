@@ -15,6 +15,8 @@ export const messages = checklistPlugin.messages({
 			`${place === "first" ? "Updated" : "updated"} the checklist ${count === 1 ? "once" : `${String(count)} times`}`,
 		doneOf: (done: number, total: number) => `${String(done)} of ${String(total)} done`,
 		skipped: (count: number) => `${String(count)} skipped`,
+		moreSteps: (count: number) => `+${String(count)} more ${count === 1 ? "step" : "steps"}`,
+		showFewer: "Show fewer",
 	},
 	de: {
 		kindTitle: "Checkliste",
@@ -27,5 +29,7 @@ export const messages = checklistPlugin.messages({
 		cardUpdatedTimes: (count: number) => `Checkliste ${count === 1 ? "einmal" : `${String(count)} Mal`} aktualisiert`,
 		doneOf: (done: number, total: number) => `${String(done)} von ${String(total)} erledigt`,
 		skipped: (count: number) => `${String(count)} übersprungen`,
+		moreSteps: (count: number) => `+${String(count)} weitere ${count === 1 ? "Schritt" : "Schritte"}`,
+		showFewer: "Weniger anzeigen",
 	},
 });

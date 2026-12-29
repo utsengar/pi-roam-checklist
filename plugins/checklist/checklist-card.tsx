@@ -4,9 +4,10 @@
 import { checkValue } from "@earendil-works/pi-roam/v1";
 import { CheckIcon, type ThingViewProps, useMessages, useThing } from "@earendil-works/pi-roam/v1/web";
 import { type ToolCall, WorkingMark } from "@earendil-works/pi-roam/v1/web/transcript";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import styles from "./checklist.module.css";
 import { type PlanId, PlanKind, type Step, type Steps, UpdatedDetails, UpdatedSubject } from "./contract.ts";
+import { FOLD_AFTER, hidden, rows } from "./fold.ts";
 import { messages } from "./messages.ts";
 import { progress } from "./progress.ts";
 import { stepLabel } from "./step-label.ts";
@@ -55,17 +56,29 @@ export function ChecklistScreen({ held }: ThingViewProps<typeof PlanKind, ["step
 	);
 }
 
-/** The checklist: a header with how far it got, and a row per step. */
+/** The checklist: a header with how far it got, and a row per step; a long list folds behind a button. */
 function Checklist({ steps }: { readonly steps: readonly Step[] }): ReactNode {
 	const { t } = useMessages(messages);
+	const [open, setOpen] = useState(false);
 	if (steps.length === 0) return null;
+	const long = steps.length > FOLD_AFTER;
 	return (
 		<div className={styles.card} data-checklist-card="">
 			<div className={styles.head}>
 				<span className={styles.title}>{t("cardTitle")}</span>
 				<Progress steps={steps} />
 			</div>
-			<Rows steps={steps} />
+			<Rows steps={steps} at={rows(steps, open)} />
+			{long && (
+				<button
+					type="button"
+					className={styles.more}
+					aria-expanded={open}
+					onClick={() => setOpen((shown) => !shown)}
+				>
+					{open ? t("showFewer") : t("moreSteps", hidden(steps, open))}
+				</button>
+			)}
 		</div>
 	);
 }
@@ -78,30 +91,35 @@ export function Progress({ steps }: { readonly steps: readonly Step[] }): ReactN
 	return <span className={styles.progress}>{said.filter(Boolean).join(" · ")}</span>;
 }
 
-/** A row per step. */
-export function Rows({ steps }: { readonly steps: readonly Step[] }): ReactNode {
+/** A row per step: every step, or the ones at `at` when given (a folded list). */
+export function Rows({ steps, at }: { readonly steps: readonly Step[]; readonly at?: readonly number[] }): ReactNode {
+	const shown = at ?? steps.map((_, index) => index);
 	return (
 		<ul className={styles.steps}>
-			{steps.map((step, at) => (
-				<li className={styles.step} data-status={step.status} key={`${String(at)} ${step.text}`}>
-					<span aria-hidden="true" className={styles.mark}>
-						{step.status === "done" ? (
-							<CheckIcon size={12} />
-						) : step.status === "active" ? (
-							<WorkingMark working />
-						) : step.status === "skipped" ? (
-							<span className={styles.skipped} />
+			{shown.map((index) => {
+				const step = steps[index];
+				if (step === undefined) return null;
+				return (
+					<li className={styles.step} data-status={step.status} key={`${String(index)} ${step.text}`}>
+						<span aria-hidden="true" className={styles.mark}>
+							{step.status === "done" ? (
+								<CheckIcon size={12} />
+							) : step.status === "active" ? (
+								<WorkingMark working />
+							) : step.status === "skipped" ? (
+								<span className={styles.skipped} />
+							) : (
+								<span className={styles.pending} />
+							)}
+						</span>
+						{step.status === "skipped" ? (
+							<del className={styles.text}>{step.text}</del>
 						) : (
-							<span className={styles.pending} />
+							<span className={styles.text}>{stepLabel(step)}</span>
 						)}
-					</span>
-					{step.status === "skipped" ? (
-						<del className={styles.text}>{step.text}</del>
-					) : (
-						<span className={styles.text}>{stepLabel(step)}</span>
-					)}
-				</li>
-			))}
+					</li>
+				);
+			})}
 		</ul>
 	);
 }

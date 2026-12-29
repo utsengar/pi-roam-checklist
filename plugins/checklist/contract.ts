@@ -4,6 +4,7 @@
 import {
 	agentTool,
 	arr,
+	bool,
 	described,
 	editor,
 	type IdOf,
@@ -57,9 +58,13 @@ export const PlanKind = checklistPlugin.thing("plan", {
 	methods: {
 		/**
 		 * Replaces every step; answers the checklist's new revision. Within the request that last set them no step may be
-		 * left out: then nothing changes, and `missing` names the steps.
+		 * left out, unless `refine` is true: then the steps left out are dropped and named in `dropped`. While a step is
+		 * missing nothing changes, and `missing` names the steps.
 		 */
-		set: method(obj({ steps: Steps, request: opt(str()) }), obj({ revision: int(), missing: arr(str()) })),
+		set: method(
+			obj({ steps: Steps, request: opt(str()), refine: opt(bool()) }),
+			obj({ revision: int(), missing: arr(str()), dropped: arr(str()) }),
+		),
 	},
 	ticks: {
 		read: { label: messages.message("tickRead"), gives: ["steps", "revision", "request"], atLeast: viewer },
@@ -81,8 +86,15 @@ export const LIST_TOOL = agentTool(PlanKind.name, "list");
 export const Listed = obj({ revision: int(), steps: Steps, done: int(), total: int(), skipped: int() });
 export type Listed = Static<typeof Listed>;
 
-/** What the update tool answers the model: the checklist's id and revision, and how far it got. */
-export const Updated = obj({ plan: PlanId, revision: int(), done: int(), total: int(), skipped: int() });
+/** What the update tool answers the model: the checklist's id and revision, how far it got, and the steps a `refine` dropped. */
+export const Updated = obj({
+	plan: PlanId,
+	revision: int(),
+	done: int(),
+	total: int(),
+	skipped: int(),
+	dropped: opt(arr(str())),
+});
 export type Updated = Static<typeof Updated>;
 
 /**

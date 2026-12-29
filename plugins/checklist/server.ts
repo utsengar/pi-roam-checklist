@@ -46,16 +46,17 @@ export default defineFacet((host) => {
 				steps: () => steps.value,
 				revision: () => revision.value,
 				request: () => request.value,
-				set: ({ steps: next, request: under }, ctx) =>
+				set: ({ steps: next, request: under, refine }, ctx) =>
 					inTurn(async () => {
 						const same = under !== undefined && under !== "" && request.value.value === under;
-						const missing = same ? dropped(steps.value.value, next) : [];
+						const left = same ? dropped(steps.value.value, next) : [];
+						const missing = refine === true ? [] : left;
 						if (missing.length === 0) {
 							await request.update(() => under ?? "", ctx);
 							await steps.update(() => next, ctx);
 							await revision.update((current) => current + 1, ctx);
 						}
-						return { revision: revision.value.value, missing };
+						return { revision: revision.value.value, missing, dropped: left };
 					}),
 			};
 		},

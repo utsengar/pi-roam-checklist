@@ -31,6 +31,10 @@ Needs Pi Roam 1.10 or newer, with the built-in transcript plugin (`pi.transcript
   (`2 of 2 done · 1 skipped`). An update that leaves out any step, done ones too, is refused. Steps are matched by
   their text, so a reworded step counts as left out. The rule holds within one request; after your next message the
   agent may start a fresh list.
+- **Re-planning with `refine: true`.** A call that passes `refine: true` replaces the list even when it leaves steps
+  out (the plan changed, or the list grew too long) and answers the steps it dropped in `dropped`
+  (`"dropped":["Add tests"]`). Without the flag the rule above still refuses the drop, and the refusal names
+  `refine: true` as the way out.
 - **The list is the main agent's.** Subagents can read it, not write it.
 - **Active wording** follows Claude Code's `activeForm`: an optional present-tense label such as `Reading the code`
   appears only while the step is active; pending and done steps show `text`.
@@ -39,7 +43,9 @@ Needs Pi Roam 1.10 or newer, with the built-in transcript plugin (`pi.transcript
 - **The checklist lives in the session** as a thing of kind `checklist.plan` (steps and a revision), so it survives a
   reload and opens as its own read-only view. Each update bumps its revision.
 - **The inline card** draws the checklist as it is now, for the call that set the latest revision. While the plan is
-  gone (or not readable) it falls back to the steps the call itself kept.
+  gone (or not readable) it falls back to the steps the call itself kept. A long list (more than 6 steps) folds to
+  its first 5 rows, plus the active step when it lies further down, with a `+N more steps` button that shows every
+  row (`Show fewer` folds it back).
 - **The active step** ticks with Pi's working mark (`WorkingMark`), the same sign the transcript uses for an agent at
   work.
 
@@ -49,7 +55,7 @@ The plugin mirrors the core task-list experience rather than the full task-manag
 
 | Claude Code | Checklist |
 | --- | --- |
-| `pending`, `in_progress`, `completed`, `deleted` | `pending`, `active`, `done`, `skipped`; no deleting within a request |
+| `pending`, `in_progress`, `completed`, `deleted` | `pending`, `active`, `done`, `skipped`; a step is deleted by leaving it out only with `refine: true`, reported in `dropped` |
 | `subject` and `activeForm` | `text` and optional `activeForm` |
 | `TaskList` readback | `checklist__plan__list` |
 | `TaskCreate` and `TaskUpdate` | `checklist__plan__update` creates and replaces the session list |

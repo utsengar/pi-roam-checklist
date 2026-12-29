@@ -1,5 +1,6 @@
 // The checklist kind on a session's worker: the agents' `update` tool, which sets the session's checklist.
 import {
+	bool,
 	type Ctx,
 	checkValue,
 	defineFacet,
@@ -7,6 +8,7 @@ import {
 	forbidden,
 	idOf,
 	obj,
+	opt,
 	type PiRoamPrincipal,
 	ThingsList,
 	until,
@@ -50,8 +52,9 @@ const INSTRUCTIONS =
 	"optional `activeForm`: a present-tense label shown only while it is active. Call the tool again each time a step " +
 	"starts or finishes, not all at the end; every call replaces the whole list, so include every step still pending " +
 	"and every step done. Never remove a step: keep it, with the same text, and mark one you will not do " +
-	"`skipped`. That holds within one request. When the person asks for something new, send only the new " +
-	"task's steps and don't carry old ones over. " +
+	"`skipped`. That holds within one request. When you re-plan, or the list grew too long, pass `refine: true` " +
+	"with the new list: the steps you leave out are dropped and reported back in `dropped`. When the person asks for " +
+	"something new, send only the new task's steps and don't carry old ones over. " +
 	`Keep each step to a few words. Call ${LIST_TOOL} to ` +
 	"read the current checklist when resuming work or when unsure of its state.";
 
@@ -95,14 +98,24 @@ function update() {
 		direct: true,
 		// The list is the main agent's: a subagent may read it, never write it.
 		scope: "main",
+		// Re-planning: a drop is refused within a request unless the call says `refine: true`, and then the steps
+		// left out are reported back in `dropped`.
 		description:
 			"Sets the checklist the person watches to see what you are doing. Required for any work of three or more " +
 			"steps or tool calls: call it first, before the work, and again as each step starts or finishes. Every call " +
 			"replaces the whole list. Never leave out a step of the current request: keep done ones, and mark " +
-			"one you will not do `skipped`; a new request gets a list of its own steps only. " +
-			"Keep each step to a few plain words.",
+			"one you will not do `skipped`; a new request gets a list of its own steps only. When re-planning (the plan " +
+			"changed, or the list grew too long), pass `refine: true` with the new list: steps left out are then " +
+			"dropped and reported back as `dropped`. Keep each step to a few plain words.",
 		parameters: obj({
 			steps: described(Steps, "Every step of the checklist, in order: the ones still to do and the ones done."),
+			refine: opt(
+				described(
+					bool(),
+					"Replaces the list even when it leaves steps out (a re-plan, or a list that grew too long). Dropped steps " +
+						"are reported back in `dropped`. Omit to keep the rule that no step of the current request disappears.",
+				),
+			),
 		}),
 		structuredOutputSchema: UpdatedSchema,
 		subject: (_args, outcome) => {
@@ -119,7 +132,7 @@ function update() {
 			};
 			return { ...subject };
 		},
-		execute: async ({ steps }, api, context) => {
+		execute: async ({ steps, refine }, api, context) => {
 			// The entry id of the request under way, newest entries first.
 			const request = await api.commit(async (tx) => {
 				let cursor: Parameters<typeof tx.scanEntries>[2];
@@ -148,11 +161,11 @@ function update() {
 							ctx,
 						);
 						const ref = await getThingWith(PlanKind, plan, "edit", ctx);
-						return { plan, revision: ref.revision.value, steps: ref.steps.value, missing: [] };
+						return { plan, revision: ref.revision.value, steps: ref.steps.value, missing: [], dropped: [] };
 					}
 					const ref = await getThingWith(PlanKind, found, "edit", ctx);
-					const { revision, missing } = await ref.set({ steps, request }, ctx);
-					return { plan: found, revision, steps: ref.steps.value, missing };
+					const { revision, missing, dropped: left } = await ref.set({ steps, request, refine }, ctx);
+					return { plan: found, revision, steps: ref.steps.value, missing, dropped: left };
 				}, context),
 			);
 
@@ -161,10 +174,16 @@ function update() {
 				const named = set.missing.map((text) => JSON.stringify(text)).join(", ");
 				throw new Error(
 					`checklist not updated: ${named} would disappear. Send the list again with every step, ` +
-						"keeping its text, and mark any unfinished one you will not do `skipped`.",
+						"keeping its text, and mark any unfinished one you will not do `skipped`; or pass `refine: true` " +
+						"to replace the list.",
 				);
 			}
-			const out: Updated = { plan: set.plan, revision: set.revision, ...progress(set.steps) };
+			const out: Updated = {
+				plan: set.plan,
+				revision: set.revision,
+				...progress(set.steps),
+				...(set.dropped.length > 0 ? { dropped: set.dropped } : {}),
+			};
 			await api.details(details, context);
 			return { ...answered(out), details };
 		},

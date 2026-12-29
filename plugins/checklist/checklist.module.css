@@ -113,3 +113,25 @@
 	block-size: 1.5px;
 	background: var(--semantic-color-icon-secondary);
 }
+
+/* The fold's button (+N more steps / Show fewer): quiet as the head's words, at the card's start edge. */
+.more {
+	align-self: flex-start;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	cursor: pointer;
+}
+
+.more:hover {
+	color: var(--semantic-color-text-primary);
+}
+
+.more:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: 2px;
+}
