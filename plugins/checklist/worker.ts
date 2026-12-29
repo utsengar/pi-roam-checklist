@@ -13,7 +13,7 @@ import {
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { chord, defineExtension, hook, ToolTask } from "@earendil-works/pi-roam/v1/worker";
+import { chord, defineDoc, defineExtension, hook, ToolTask } from "@earendil-works/pi-roam/v1/worker";
 import {
 	answered,
 	defineTool,
@@ -39,6 +39,7 @@ import {
 import { ASK_FOR_LIST, needsList } from "./gate.ts";
 import { checklistPlugin } from "./plugin.ts";
 import { progress } from "./progress.ts";
+import { due, reminderText, setsChecklist, standing, tally, underway } from "./reminder.ts";
 import { beginsRequest } from "./request.ts";
 
 const DESCRIPTION =
@@ -58,22 +59,56 @@ const INSTRUCTIONS =
 /** The name a session's checklist gets when first made. */
 const NAME = "Checklist";
 
+/** Where a conversation's checklist stood when last set: the step under way and the pending count, for the reminder. */
+const ReminderDoc = defineDoc<{ active: string | null; pending: number }>({
+	kind: checklistPlugin.id("reminder"),
+	version: 1,
+	scope: "conversation",
+	history: "latest",
+	fork: "initial",
+	initial: () => ({ active: null, pending: 0 }),
+	checkpointWhen: () => true,
+});
+
 export default defineFacet((_host, self) => {
 	self.contribute(HarnessPlugins, [defineExtension({ name: checklistPlugin.id("update"), tools: [update()] })]);
 	thingTools(self, PlanKind, {
 		description: DESCRIPTION,
 		instructions: INSTRUCTIONS,
 		tools: ({ here }) => [list(here)],
-		hooks: GATE,
+		hooks: HOOKS,
 	});
 });
 
-/** The hook that holds long work back until there is a list (`gate.ts`). */
-const GATE = [
+/**
+ * The hooks the list's work runs with: the gate that holds long work back until there is a list (`gate.ts`), and the
+ * soft reminder that keeps the list current (a diagnostic on a tool's result, never a block).
+ */
+const HOOKS = [
 	hook(ToolTask, {
 		beforeTool: async (call, api, context) => {
 			const read = (cursor: never) => api.entries({ order: "descending" }, 50, cursor, context);
 			return (await needsList(call, read)) ? { block: ASK_FOR_LIST } : undefined;
+		},
+	}),
+	hook(ToolTask, {
+		afterTool: async (call, result, api, context) => {
+			// A nested call (inside a script), an error, or the call that set the list itself says nothing.
+			if (call.parent !== undefined || result.isError === true || setsChecklist(call)) return undefined;
+			const state = await api.snapshot(ReminderDoc, api.conversationId, context);
+			if (state === undefined || !underway(state)) return undefined;
+			const read = (cursor: never) => api.entries({ order: "descending" }, 50, cursor, context);
+			const counted = await tally(call.id, read);
+			if (counted === undefined || !due(counted)) return undefined;
+			const said = reminderText(state, counted.calls);
+			if (said === undefined) return undefined;
+			return {
+				...result,
+				diagnostics: [
+					...(result.diagnostics ?? []),
+					{ severity: "info" as const, code: "checklist_reminder", message: said },
+				],
+			};
 		},
 	}),
 ];
@@ -165,6 +200,13 @@ function update() {
 				);
 			}
 			const out: Updated = { plan: set.plan, revision: set.revision, ...progress(set.steps) };
+			// Where the list stands now, for the soft reminder on later tool results.
+			const state = standing(set.steps);
+			await api.commit(async (tx) => {
+				const doc = await tx.doc(ReminderDoc, api.conversationId);
+				doc.active = state.active;
+				doc.pending = state.pending;
+			}, context);
 			await api.details(details, context);
 			return { ...answered(out), details };
 		},

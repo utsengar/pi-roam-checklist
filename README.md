@@ -42,6 +42,12 @@ Needs Pi Roam 1.10 or newer, with the built-in transcript plugin (`pi.transcript
   gone (or not readable) it falls back to the steps the call itself kept.
 - **The active step** ticks with Pi's working mark (`WorkingMark`), the same sign the transcript uses for an agent at
   work.
+- **A quiet reminder keeps the list current.** When the list still has an active or pending step and 6 tool calls have
+  passed since the newest update (and after each further 6, at most 2 per request), the next tool result ends with a
+  short diagnostic: `checklist: the list has not been updated for 6 tool calls — "Read the code" is still active.`
+  It names the step under way (or the pending steps and that none is active) and asks for
+  `checklist__plan__update` with the whole list. It is a diagnostic, never a block — the call still succeeds — and it
+  stays quiet when every step is done or skipped, on the update call itself, and in a request with no update.
 
 ## Claude Code parity
 
